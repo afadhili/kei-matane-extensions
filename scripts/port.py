@@ -108,7 +108,7 @@ def main():
             dst=generated/id
             if dst.exists(): raise ValueError('ID collision')
             (dst/'src').mkdir(parents=True)
-            manifest={'id':id,'name':meta['name'],'version':f"2.{meta['versionCode']}.1",'apiVersion':1,'nsfw':meta['nsfw'],'rateLimit':rate,'sources':[{'key':meta['lang'].lower(),'lang':meta['lang'],'name':meta['name']}]}
+            manifest={'id':id,'name':meta['name'],'version':f"2.{meta['versionCode']}.{2 if kind=='manual' else 1}",'apiVersion':1,'nsfw':meta['nsfw'],'rateLimit':rate,'sources':[{'key':meta['lang'].lower(),'lang':meta['lang'],'name':meta['name']}]}
             dump(dst/'manifest.json',manifest)
             if kind=='manual':
                 shutil.copy(root/'adapters'/manual[key]['file'],dst/'src/index.ts')

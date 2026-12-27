@@ -21,6 +21,7 @@ for(const item of report.ported){
   requests.push(req); const u=new URL(req.url);let body;
   if(isSh){
    if(u.pathname==='/v1/manga/list'){assert.equal(u.searchParams.get('limit'),'30');body={data:[{manga_id:'abc',title:'Fixture Manga'}],meta:{has_next:false}};}
+   else if(u.pathname==='/v1/taxonomy/list')body={data:[{name:'Fixture',slug:'fixture'}]};
    else if(u.pathname==='/v1/manga/detail/abc')body={data:{title:'Fixture Manga',status:1,taxonomy:{Format:[{name:'Manhwa'}]}}};
    else if(u.pathname==='/v1/chapter/abc/list')body=u.searchParams.has('cursor')?{data:[{chapter_id:'b',chapter_number:1}],meta:{has_next:false}}:{data:[{chapter_id:'a',chapter_number:2}],meta:{has_next:true,next_cursor:'next'}};
    else if(u.pathname==='/v1/chapter/detail/a')body={data:{base_url:'https://example.com/',chapter:{path:'p/',data:['one.png']}}};
@@ -39,7 +40,7 @@ for(const item of report.ported){
   const m=popular.items[0];const d=await call('getMangaDetails',[m]);assert.equal(d.title,'Fixture Manga');
   const ch=await call('getChapters',[m]);assert.equal(ch.length,isSh?2:1);
   const pg=await call('getPages',[ch[0]]);assert.equal(pg.length,1);assert.match(pg[0].imageUrl,/^https:\/\/example.com\//);
-  if(isSh){assert.ok(requests.some(x=>x.url.includes('cursor=next')));assert.ok(requests.some(x=>x.url.includes('offset=30')));}
+  if(isSh){const filters=await call('getFilters',[]);assert.ok(filters.some(x=>x.type==='group'&&x.filters.some(y=>y.id==='genre:fixture')));await call('search',['Fixture',1,{sort:{value:'rating',ascending:false},'genre:fixture':true,status:'ongoing'}]);assert.ok(requests.some(x=>x.url.includes('genre=fixture')&&x.url.includes('sort=rating')&&x.url.includes('status=ongoing')));assert.ok(requests.some(x=>x.url.includes('cursor=next')));assert.ok(requests.some(x=>x.url.includes('offset=30')));}
   else if(isMT){assert.ok(requests.some(x=>x.url.includes('title=Fixture')));}
   else if(item.kind==='Madara'){assert.ok(requests.some(x=>x.body?.form?.action==='madara_load_more'));}
  }finally{rt.dispose();}

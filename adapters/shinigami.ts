@@ -1,7 +1,7 @@
 // Direct adaptation of Keiyoushi Shinigami.kt and Dto.kt (Apache-2.0).
 // Source revision: b7e8d357b1ede708f592bac9c6256c49302af900
 import { defineExtension } from '@matane/extension-sdk';
-import type { MangaSummary, MangaDetails, MangaPage, Chapter, Page, FilterState } from '@matane/extension-sdk';
+import type { MangaSummary, MangaDetails, MangaPage, Chapter, Page, FilterState, Filter, FilterOption } from '@matane/extension-sdk';
 const base='https://s1.shinigami.mx', api='https://api.shinigami.io';
 const headers={Accept:'application/json',Referer:base+'/',Origin:base,DNT:'1','Sec-GPC':'1'};
 type Entry={manga_id:string,title:string,cover_image_url?:string,cover_portrait_url?:string};
@@ -13,16 +13,35 @@ const thumbnail=(d:Entry)=>d.cover_image_url||d.cover_portrait_url||undefined;
 async function get<T>(path:string):Promise<T>{return (await http.get<T>(api+path,{headers,responseType:'json'})).body;}
 function q(params:Record<string,string|number>){return Object.entries(params).map(([k,v])=>encodeURIComponent(k)+'='+encodeURIComponent(String(v))).join('&');}
 function id(u:string){return u.replace(/^https?:\/\/[^/]+/,'').replace(/^\/(series|chapter)\//,'').replace(/\/$/,'');}
-async function list(p:number,query='',sort?:string):Promise<MangaPage>{
+async function list(p:number,query='',sort?:string,filters:FilterState={}):Promise<MangaPage>{
  const params:Record<string,string|number>={offset:(p-1)*30,limit:30};
  if(query)params.q=query;if(sort)params.sort=sort;
+ const sorting=filters.sort;
+ if(typeof sorting==='object'&&sorting!==null&&'value' in sorting&&['latest','new_manga','popularity','rating','title'].includes(sorting.value)){params.sort=sorting.value;params.sort_order=sorting.value==='title'||sorting.ascending?'asc':'desc';}
+ for(const key of ['status','min_chapters']){const value=filters[key];if(typeof value==='string'&&value)params[key]=value;}
+ for(const key of ['format','type','genre','theme','subformat']){const vals=Object.entries(filters).filter(([k,v])=>k.startsWith(key+':')&&v===true).map(([k])=>k.slice(key.length+1));if(vals.length)params[key]=vals.join(',');}
  const r=await get<{data:Entry[],meta:Meta}>('/v1/manga/list?'+q(params));
  return {items:r.data.map(x=>({url:x.manga_id,title:x.title,thumbnailUrl:thumbnail(x)})),hasNextPage:r.meta.has_next};
 }
 export default defineExtension({createSource:()=>({
  baseUrl:base,
  getPopular:p=>list(p,'','popularity'),getLatest:p=>list(p,'','latest'),
- search:(query,p,_filters:FilterState)=>list(p,query),
+ search:(query,p,filters:FilterState)=>list(p,query,undefined,filters),
+ async getFilters():Promise<Filter[]>{
+  const options=(pairs:[string,string][]):FilterOption[]=>pairs.map(([label,value])=>({label,value}));
+  const group=(key:string,label:string,values:FilterOption[]):Filter=>({type:'group',label,filters:values.map(v=>({type:'checkbox',id:key+':'+v.value,label:v.label,default:false}))});
+  const tax=async(type:string)=>{try{const r=await get<{data:Tax[]}>('/v1/taxonomy/list?'+q({type,limit:100,offset:0}));return r.data.flatMap(v=>v.slug?[{label:v.name,value:v.slug}]:[]);}catch(e){log.warn('Unable to load '+type+' filters',String(e));return [];}};
+  const [genre,theme]=await Promise.all([tax('genre'),tax('theme')]);
+  return [
+   {type:'sort',id:'sort',label:'Sort',options:options([['Latest Updates','latest'],['New Series','new_manga'],['Popularity','popularity'],['Rating','rating'],['A-Z','title']]),default:{value:'latest',ascending:false}},
+   {type:'select',id:'status',label:'Status',options:options([['All',''],['Ongoing','ongoing'],['Completed','completed'],['Hiatus','hiatus']]),default:''},
+   group('format','Format',options([['Manga','manga'],['Manhwa','manhwa'],['Manhua','manhua']])),
+   group('type','Type',options([['Project','project'],['Mirror','mirror']])),
+   group('genre','Genre',genre),group('theme','Theme',theme),
+   group('subformat','Sub-format',options([['Long Strip','long-strip'],['Web Comic','web-comic'],['Adaptation','adaptation-2'],['Full Color','full-color']])),
+   {type:'select',id:'min_chapters',label:'Chapters',options:options([['All',''],['10+','10'],['50+','50'],['100+','100'],['200+','200']]),default:''}
+  ];
+ },
  async getMangaDetails(m:MangaSummary):Promise<MangaDetails>{
   const {data:d}=await get<{data:Details}>('/v1/manga/detail/'+encodeURIComponent(id(m.url)));
   const names=(key:string)=>(d.taxonomy?.[key]??[]).map(x=>x.name);
