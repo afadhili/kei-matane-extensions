@@ -1,5 +1,7 @@
 node_modules/
+generated/
 public/
 *.pem
 *.key
 .env
+__pycache__/

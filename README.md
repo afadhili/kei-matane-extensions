@@ -1,32 +1,43 @@
-# Kei Matane Extensions
+# Kei Matane Direct
 
-Independent extension repository for Matane, built from existing community ports of Keiyoushi sources.
+Direct Keiyoushi-to-Matane source port pipeline. No dependency on a third-party port collection. The previous community snapshot is replaced with a fresh namespace (`kei-<language>-<module>`); existing installations are not silently migrated.
 
 ## Install
-Add this repository URL in Matane's extension repository settings:
-
-```text
+```
 https://afadhili.github.io/kei-matane-extensions/
 ```
+After migration, re-trust the new publisher key in Matane if prompted. The old extensions use different IDs; back up your library before manually migrating sources.
 
-The machine-readable index is at [index.json](https://afadhili.github.io/kei-matane-extensions/index.json).
+## How it works
 
-## Snapshot
-- 831 compatible extension packages across 149 language tags, including 73 Indonesian and 295 English extensions.
-- Shinigami 1.0.1: updated API host, pagination, and error handling.
-- Matane CLI verifies the signed index and every package hash before deployment.
-- Content flags are preserved. Package verification does not guarantee every third-party source is currently reachable.
-- This is a collection of existing Matane ports, not an Android APK loader or a full conversion of every Keiyoushi package.
+- Fetch the current Keiyoushi source revision and official released JSON index directly.
+- Read Kotlin and Gradle *as data*, never execute them.
+- Compile recognized single-source Madara, MadaraNoAjax and MangaThemesia classes with literal supported overrides into Matane source bundles. Use official Matane CMS templates plus independently written behavior derived from Kotlin.
+- Manually adapt complex APIs, beginning with Shinigami. Fingerprint the adapter's upstream source so changed contracts require review.
+- Preserve conservative content flags, upstream IDs in coverage metadata, and versionCode-derived package versions.
+- Reject unknown syntax/overrides, unsupported classes and ambiguous metadata. See [coverage report](https://afadhili.github.io/kei-matane-extensions/coverage.json) for precise reasons.
+- Test every generated bundle in Matane's actual QuickJS runtime against synthetic fixtures, sign with the owner's Ed25519 key, verify every archive, and reject unexpected removals, key rotation and version regressions.
+- GitHub Actions checks for updates daily at 03:17 UTC (10:17 WIB), on push, and on manual dispatch.
 
-## Build
-Requires Bash, Git, curl, Node.js 24 and npm.
+## Setup signing (once)
+
+Generate a private key locally:
+```sh
+npx --yes --package=@matane/extension-cli@0.3.0 mr-ext repo keygen --out publisher.pem
+```
+Keep it private. Set the whole PEM as repository Actions secret `MR_REPO_KEY`. Do not commit it. Run the Pages workflow manually after setting the secret. A missing key stops publication, never falls back to an unsigned repo.
+
+## Local verification
+
+Requires Python 3, Node.js 24, curl and tar.
 ```sh
 npm ci
-bash scripts/build.sh
+python -m unittest discover -s tests -p 'test_*.py'
+bash scripts/sync.sh
+node_modules/.bin/mr-ext repo build generated/ports/* --out public --unsigned --name 'Kei Matane Direct'
+node_modules/.bin/mr-ext repo verify public
+node tests/live-shinigami.mjs # optional, public API metadata only
 ```
-The build downloads the pinned MIT source, verifies its SHA-256, applies the Shinigami patch, builds the packages, restores the snapshot signature, and verifies all artifacts. Output is in `public/`. GitHub Actions deploys the verified output to Pages.
+The fixture gate is not a guarantee that every external site is currently online. Advanced filters, exact localized date semantics, custom authentication and arbitrary Kotlin/Android code are not generally translated. Multisrc theme changes pause publication pending review and a new reviewed theme fingerprint. Update the port revision in scripts/port.py when runtime code changes. New or changed unsupported ports require an adapter, not a fabricated implementation.
 
-The signature is specific to this immutable snapshot. A new snapshot must be explicitly reviewed and signed with a publisher-controlled Ed25519 key; do not commit private signing keys. Consumers should verify a new key before accepting any key rotation.
-
-## Attribution
-See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). The upstream source is pinned at commit `1d70471df6fd867b0d2b9ba9f9163a2b0eb16b0b`.
+See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
