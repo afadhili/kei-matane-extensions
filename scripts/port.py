@@ -79,16 +79,19 @@ def main():
     by_pkg={e.get('packageName',e.get('pkg')):e for e in entries}
     manual=json.loads((root/'adapters/registry.json').read_text())
     theme_lock=json.loads((root/'adapters/theme-lock.json').read_text())
-    for theme,digest in theme_lock.items():
-        if theme_fingerprint(a.source/'lib-multisrc'/theme)!=digest: raise SystemExit('Upstream theme changed: '+theme+'; review compatibility and update theme-lock.json before publishing')
+    changed_themes = [theme for theme, digest in theme_lock.items()
+                      if theme_fingerprint(a.source/'lib-multisrc'/theme) != digest]
+    for theme in changed_themes:
+        print(f'::warning::Upstream {theme} changed. Holding affected ports for review.')
     a.out.mkdir(parents=True,exist_ok=True)
     generated=a.out/'ports'
     if generated.exists(): shutil.rmtree(generated)
     generated.mkdir()
-    report={'revision':a.revision,'catalogCount':len(entries),'ported':[],'unsupported':[]}
+    report={'revision':a.revision,'catalogCount':len(entries),'themesPendingReview':changed_themes,'ported':[],'unsupported':[]}
     for d in sorted(a.source.glob('src/*/*')):
         if not (d/'build.gradle.kts').is_file(): continue
         key='/'.join(d.parts[-2:]); pkg='eu.kanade.tachiyomi.extension.'+key.replace('/','.')
+        candidate = {}
         try:
             meta=metadata(d,a.source)
             e=by_pkg.get(pkg)
@@ -97,6 +100,10 @@ def main():
             else: raise ValueError('not in official released catalog')
             source_meta=e['sources']
             if len(source_meta)!=1 or source_meta[0].get('language',source_meta[0].get('lang'))!=meta['lang']: raise ValueError('catalog source identity mismatch')
+            candidate = {'sourceId': str(source_meta[0]['id']), 'nsfw': meta['nsfw'],
+                         'lang': meta['lang'], 'name': meta['name']}
+            if meta['theme'] in changed_themes:
+                raise ValueError('upstream theme pending review: '+meta['theme'])
             fp=fingerprint(d)
             if key in manual:
                 spec=manual[key]
@@ -118,8 +125,8 @@ def main():
             icons=sorted(d.glob('res/mipmap-*/ic_launcher.png'),key=lambda x:x.stat().st_size,reverse=True)
             if icons and icons[0].stat().st_size<=512*1024: shutil.copy(icons[0],dst/'icon.png')
             report['ported'].append({'path':key,'id':id,'kind':kind,'version':manifest['version'],'sourceId':str(source_meta[0]['id']),'fingerprint':fp})
-        except (ValueError,OSError,KeyError,TypeError) as exc: report['unsupported'].append({'path':key,'reason':str(exc)})
+        except (ValueError,OSError,KeyError,TypeError) as exc: report['unsupported'].append({'path':key,'reason':str(exc),**candidate})
     dump(a.out/'coverage.json',report)
     print(f"Ported {len(report['ported'])}; unsupported {len(report['unsupported'])}; catalog {len(entries)}")
-    if not report['ported']: raise SystemExit('nothing to build')
+
 if __name__=='__main__':main()

@@ -19,6 +19,12 @@ After migration, re-trust the new publisher key in Matane if prompted. The old e
 - Test every generated bundle in Matane's actual QuickJS runtime against synthetic fixtures, sign with the owner's Ed25519 key, verify every archive, and reject unexpected removals, key rotation and version regressions.
 - GitHub Actions checks for updates daily at 03:17 UTC (10:17 WIB), on push, and on manual dispatch.
 
+## Handling upstream changes
+
+The workflow resolves commits with the read-only GitHub token and falls back to Git ref lookup if needed. The sync step requires access to the existing Pages deployment. It verifies the previous index against the pinned publisher key, validates each retained archive against its signed SHA-256, and runs the same sandbox tests on retained bundles. Unexpected removals, incompatible identities, stricter content flags on a held package or a failed integrity check stop deployment. A new signing key requires a deliberate change to the public key pin and migration checks.
+
+In coverage.json, `rebuiltCount` is the fresh build count. Entries with `retained: true` carry their last published version, reason, and last build revision. New unsupported sources remain unpublished. Review the upstream diff before updating theme-lock.json or registry.json. The 31 December 2026 review covers Keiyoushi revision `de7742e161c23445efffa8891caeefe93f9a9784`. The two themes changed Android implementation details. Shinigami now requests up to 100 chapters per cursor page.
+
 ## Setup signing (once)
 
 Generate a private key locally:
@@ -33,11 +39,13 @@ Requires Python 3, Node.js 24, curl and tar.
 ```sh
 npm ci
 python -m unittest discover -s tests -p 'test_*.py'
+node --test tests/retain.test.mjs
 bash scripts/sync.sh
-node_modules/.bin/mr-ext repo build generated/ports/* --out public --unsigned --name 'Kei Matane Direct'
+node_modules/.bin/mr-ext repo keygen --out test-publisher.pem
+node_modules/.bin/mr-ext repo build generated/ports/* --out public --key test-publisher.pem --name 'Kei Matane Direct'
 node_modules/.bin/mr-ext repo verify public
 node tests/live-shinigami.mjs # optional, public API metadata only
 ```
-The fixture gate is not a guarantee that every external site is currently online. Advanced filters, exact localized date semantics, custom authentication and arbitrary Kotlin/Android code are not generally translated. Multisrc theme changes pause publication pending review and a new reviewed theme fingerprint. Update the port revision in scripts/port.py when runtime code changes. New or changed unsupported ports require an adapter, not a fabricated implementation.
+The fixture gate is not a guarantee that every external site is currently online. Advanced filters, exact localized date semantics, custom authentication and arbitrary Kotlin/Android code are not generally translated. When a theme or adapter changes beyond the compiler's reviewed rules, only the affected ports are held for review. Update the port revision in scripts/port.py when runtime code changes. New or changed unsupported ports require an adapter, not a fabricated implementation.
 
 See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).

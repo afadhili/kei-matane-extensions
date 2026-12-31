@@ -1,5 +1,5 @@
 // Direct adaptation of Keiyoushi Shinigami.kt and Dto.kt (Apache-2.0).
-// Source revision: b7e8d357b1ede708f592bac9c6256c49302af900
+// Source revision: de7742e161c23445efffa8891caeefe93f9a9784
 import { defineExtension } from '@matane/extension-sdk';
 import type { MangaSummary, MangaDetails, MangaPage, Chapter, Page, FilterState, Filter, FilterOption } from '@matane/extension-sdk';
 const base='https://s1.shinigami.mx', api='https://api.shinigami.io';
@@ -52,7 +52,7 @@ export default defineExtension({createSource:()=>({
  async getChapters(m:MangaSummary):Promise<Chapter[]>{
   let cursor:string|undefined;const seen=new Set<string>(),chapters=new Map<string,Chapter>();
   for(let page=0;page<1000;page++){
-   const r=await get<{data:Ch[],meta:Meta}>('/v1/chapter/'+encodeURIComponent(id(m.url))+'/list'+(cursor?'?'+q({cursor}):''));
+   const r=await get<{data:Ch[],meta:Meta}>('/v1/chapter/'+encodeURIComponent(id(m.url))+'/list?'+q(cursor?{cursor,limit:100}:{limit:100}));
    for(const c of r.data){const date=Date.parse(c.release_date??'');chapters.set(c.chapter_id,{url:c.chapter_id,name:('Chapter '+c.chapter_number+' '+(c.chapter_title??'')).trim(),number:c.chapter_number,uploadedAt:Number.isFinite(date)?date:undefined});}
    if(!r.meta.has_next)return [...chapters.values()];
    cursor=r.meta.next_cursor;if(!cursor||seen.has(cursor))throw Error('Missing or repeated Shinigami chapter cursor');

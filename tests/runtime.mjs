@@ -5,11 +5,15 @@ import { ExtensionRuntime } from '@matane/extension-runtime';
 const report=JSON.parse(readFileSync('generated/coverage.json'));
 let calls=0;
 for(const item of report.ported){
- const built=await buildExtension('generated/ports/'+item.id,{write:false});
+ const folder='generated/ports/'+item.id;
+ const built=item.retained ? {
+  code:readFileSync(folder+'/index.js','utf8'),
+  manifest:JSON.parse(readFileSync(folder+'/manifest.json','utf8'))
+ } : await buildExtension(folder,{write:false});
  const isMT=item.kind==='MangaThemesia';
  const isSh=item.kind==='manual';
- const sourceFile=readFileSync('generated/ports/'+item.id+'/src/index.ts','utf8');
- const config=isSh?null:JSON.parse(sourceFile.split('directTheme(')[1].split(')});')[0]);
+ const sourceFile=item.retained?'':readFileSync('generated/ports/'+item.id+'/src/index.ts','utf8');
+ const config=isSh||item.retained?{}:JSON.parse(sourceFile.split('directTheme(')[1].split(')});')[0]);
  const base=isSh?'https://s1.shinigami.mx':config.baseUrl;
  const path=config?.listPath??'/manga/';
  const mangaPath=path+'sample/',chapterPath='/chapter/sample/';
@@ -40,7 +44,7 @@ for(const item of report.ported){
   const m=popular.items[0];const d=await call('getMangaDetails',[m]);assert.equal(d.title,'Fixture Manga');
   const ch=await call('getChapters',[m]);assert.equal(ch.length,isSh?2:1);
   const pg=await call('getPages',[ch[0]]);assert.equal(pg.length,1);assert.match(pg[0].imageUrl,/^https:\/\/example.com\//);
-  if(isSh){const filters=await call('getFilters',[]);assert.ok(filters.some(x=>x.type==='group'&&x.filters.some(y=>y.id==='genre:fixture')));await call('search',['Fixture',1,{sort:{value:'rating',ascending:false},'genre:fixture':true,status:'ongoing'}]);assert.ok(requests.some(x=>x.url.includes('genre=fixture')&&x.url.includes('sort=rating')&&x.url.includes('status=ongoing')));assert.ok(requests.some(x=>x.url.includes('cursor=next')));assert.ok(requests.some(x=>x.url.includes('offset=30')));}
+  if(isSh){const filters=await call('getFilters',[]);assert.ok(filters.some(x=>x.type==='group'&&x.filters.some(y=>y.id==='genre:fixture')));await call('search',['Fixture',1,{sort:{value:'rating',ascending:false},'genre:fixture':true,status:'ongoing'}]);assert.ok(requests.some(x=>x.url.includes('genre=fixture')&&x.url.includes('sort=rating')&&x.url.includes('status=ongoing')));if(!item.retained)assert.deepEqual(requests.filter(x=>x.url.includes('/v1/chapter/abc/list')).map(x=>new URL(x.url).searchParams.get('limit')),['100','100']);assert.ok(requests.some(x=>x.url.includes('cursor=next')));assert.ok(requests.some(x=>x.url.includes('offset=30')));}
   else if(isMT){assert.ok(requests.some(x=>x.url.includes('title=Fixture')));}
   else if(item.kind==='Madara'){assert.ok(requests.some(x=>x.body?.form?.action==='madara_load_more'));}
  }finally{rt.dispose();}
